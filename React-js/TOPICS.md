@@ -7,7 +7,7 @@
 - [ ] Data types, `==` vs `===`, type coercion, truthy/falsy
 - [ ] Primitive vs reference, shallow vs deep copy
 - [ ] Closures (counter, `for` loop + `setTimeout` question)
-- [ ] `this` (normal fn vs arrow, `call` / `apply` / `bind`)
+- [x] `this` (normal fn vs arrow, `call` / `apply` / `bind`) → `04-this-call-apply-bind.js`
 - [ ] Prototypes & prototype chain, `class`
 
 ### Arrays, objects, strings
@@ -24,7 +24,7 @@
 
 ### Must-code questions
 - [ ] Debounce & throttle
-- [ ] Polyfill: `bind`, `Promise.all`
+- [x] Polyfill: `bind`, `Promise.all` (in 04 and 03)
 - [ ] Currying, memoize
 - [ ] Flatten array / object, deep clone
 
