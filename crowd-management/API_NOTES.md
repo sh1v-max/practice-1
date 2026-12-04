@@ -1,0 +1,359 @@
+# API Notes
+
+What every Kloudspot staging API endpoint does, what it returns, and where our app uses it. Each one is tested in Postman before we write code for it, and this file is updated after every test.
+
+- **Base URL:** `https://hiring-dev.internal.kloudspot.com`
+- **Swagger docs:** `https://hiring-dev.internal.kloudspot.com/api-docs/`
+- **Never put passwords or tokens in this file.** The test accounts' passwords are in the Kloudspot brief.
+
+✅ = tested, the JSON shown is the **real** response.
+⏳ = not tested yet, the JSON shown is **what Swagger says** (may differ).
+
+---
+
+## All endpoints at a glance
+
+| Endpoint | What it does | Used in our app? | Status |
+|---|---|---|---|
+| `POST /api/auth/login` | Email + password → token | Login page | ✅ |
+| `GET /api/health` | "Is the server up?" | No (testing only) | ✅ |
+| `GET /api/health/secure` | Same, but checks the token | No | ⏳ |
+| `GET /api/sites` | List of all sites (venues) | Site picker | ✅ |
+| `GET /api/sites/{id}` | One site's details | No (the list is enough) | ⏳ |
+| `POST /api/analytics/footfall` | How many people came in | "Today's Footfall" card | ✅ |
+| `POST /api/analytics/dwell` | How long people stayed, on average | "Avg Dwell Time" card | ✅ |
+| `POST /api/analytics/occupancy` | How many were inside, hour by hour | "Live Occupancy" card + occupancy chart | ⏳ |
+| `POST /api/analytics/demographics` | Male / female counts, hour by hour | Demographics chart + pie | ⏳ |
+| `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ⏳ |
+| `GET /api/sim/start` / `stop` | Start / stop the fake data generator | No (testing only, maybe) | ⏳ |
+| `POST /api/user/create` | Create a user | No (admin only) | – |
+| Socket.IO events | Live `live_occupancy` and `alert` pushes | Live updates on the dashboard | ⏳ |
+
+**Every endpoint needs a token** (`Authorization: Bearer <token>`), except login.
+
+---
+
+## How to test in Postman
+
+### Login
+
+1. New tab → **POST** → `https://hiring-dev.internal.kloudspot.com/api/auth/login`
+2. **Body** → **raw** → change **Text** to **JSON**:
+   ```json
+   { "email": "test@test.com", "password": "<from the brief>" }
+   ```
+3. **Send** → copy the `token` (without quotes).
+
+⚠️ If the body stays on **Text**, the server can't read it and answers `Invalid credentials` even with the right password.
+
+The token expires after **1 hour**. After that, every request gives 401 → log in again.
+
+### Analytics requests
+
+All five analytics endpoints are **POST** and take the same body. Set it up once, then **Duplicate Tab** and change the last word of the URL.
+
+1. URL: `https://hiring-dev.internal.kloudspot.com/api/analytics/<name>`
+2. **Authorization** → **Bearer Token** → paste the token.
+3. **Scripts** → **Pre-request** (makes the window "the last 24 hours"):
+   ```js
+   const now = Date.now();
+   pm.variables.set('toUtc', now);
+   pm.variables.set('fromUtc', now - 24 * 60 * 60 * 1000);
+   ```
+4. **Body** → **raw** → **JSON**:
+   ```json
+   {
+     "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+     "fromUtc": {{fromUtc}},
+     "toUtc": {{toUtc}}
+   }
+   ```
+5. **Send**, then **Ctrl+S** to save it.
+
+---
+
+## Common rules (apply to every endpoint)
+
+- **Times are UTC epoch milliseconds** (e.g. `1797503650179`), both in requests and responses. The app converts them to the site's local time for display.
+- **Analytics endpoints echo back** `siteId`, `fromUtc`, `toUtc`. Useful to ignore a late response that belongs to an old site or time range.
+- **Errors come in two shapes:**
+  ```json
+  { "message": "Missing Authorization header" }
+  { "errorMessage": "Invalid credentials" }
+  ```
+  → the app reads `errorMessage ?? message`.
+- **401 on any request** = token missing or expired → the app logs the user out and goes back to login.
+
+---
+
+## 1. Auth
+
+### `POST /api/auth/login` ✅
+
+**What it does:** checks email + password and gives back a token. The token is the "pass" you show on every other request.
+
+**Used in:** the Login page.
+
+**Request:**
+```json
+{ "email": "test@test.com", "password": "..." }
+```
+
+**Response 200:**
+```json
+{ "token": "eyJ..." }
+```
+
+**Response 401 (wrong email or password):**
+```json
+{ "errorMessage": "Invalid credentials" }
+```
+
+**Notes:**
+- Only a token comes back, no user object. The user's `name`, `email` and `role` are inside the token itself (a JWT; its middle part can be decoded by anyone, it's not secret).
+  ```json
+  { "sub": "1", "email": "test@test.com", "name": "Test Account", "role": "user", "iat": ..., "exp": ... }
+  ```
+- Lasts **1 hour** (`exp − iat = 3600` seconds).
+- Both test accounts (`test@test.com`, `dummy@example.com`) work. Takes ~300 ms.
+- The token must **never be logged** (`console.log`) or shown on screen (brief's rule).
+
+---
+
+## 2. Health
+
+### `GET /api/health` ✅
+
+**What it does:** answers "is the server alive?". Nothing to do with crowds.
+
+**Used in:** nowhere in the app. Handy for a quick test.
+
+**Response 200:**
+```json
+{ "status": "ok", "ts": 1797... }
+```
+
+**Note:** Swagger calls it "Public health check", but it actually needs a token (without one: `Missing Authorization header`).
+
+### `GET /api/health/secure` ⏳
+
+**What it does:** same, but meant to confirm the token works ("OK with user info"). Not needed for the app.
+
+---
+
+## 3. Sites
+
+A **site** is one venue (a mall, an airport...). Every analytics request is for one site, so the app first needs the list.
+
+### `GET /api/sites` ✅
+
+**What it does:** returns every site the user can see, with its timezone and zones.
+
+**Used in:** the site picker in the header. The first site is selected by default.
+
+**Response 200 (shortened, one site shown):**
+```json
+[
+  {
+    "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+    "name": "Dubai Mall",
+    "timezone": "Asia/Dubai",
+    "country": "UAE",
+    "city": "Dubai",
+    "zones": [
+      { "zoneId": "...", "name": "...", "securityLevel": "high" },
+      { "zoneId": "...", "name": "...", "securityLevel": "medium" },
+      { "zoneId": "...", "name": "...", "securityLevel": "low" }
+    ]
+  }
+]
+```
+
+**The 5 sites (same for both test accounts):**
+
+| Site | siteId | Timezone |
+|---|---|---|
+| Dubai Mall | `8bd0d580-fdac-44a4-a6e4-367253099c4e` | Asia/Dubai (UTC+4) |
+| San Francisco International Airport | `d72e36d3-ca6c-4051-8b16-170d220d8df9` | America/Los_Angeles (UTC−8) |
+| Phoenix Marketcity Bengaluru | `d29c089c-718d-4678-993b-dc264d3b06a2` | Asia/Kolkata (UTC+5:30) |
+| Tokyo Station | `b0fa4e2a-2159-42e7-b97b-2a9d481158f6` | Asia/Tokyo (UTC+9) |
+| Marina Bay Sands | `a25fcaa4-583a-481f-b45a-7c53f4b09245` | Asia/Singapore (UTC+8) |
+
+**Notes:**
+- `siteId` is a UUID. Swagger's example (`SITE-AE-DXB-001`) is **not** the real format.
+- Each site has **3 zones** (areas inside the venue) with a security level high / medium / low.
+- **Every site is in a different timezone**, so "today" means a different time range for each site. The app works out today's start in the site's own timezone, then converts it to UTC milliseconds.
+- Still loaded from the API after login, never hard-coded.
+
+### `GET /api/sites/{id}` ⏳
+
+**What it does:** returns one site (same shape as one item above), or `404 { "errorMessage": "Site not found" }`.
+
+**Used in:** nowhere. `/api/sites` already gives us everything.
+
+---
+
+## 4. Analytics
+
+These five feed the whole dashboard. All are **POST** with the body `{ siteId, fromUtc, toUtc }` (entry-exit adds paging).
+
+### `POST /api/analytics/footfall` ✅
+
+**What it does:** counts **how many people came in** during the time range. It counts entries, not unique people: someone who enters twice counts twice.
+
+**Used in:** the **"Today's Footfall"** card (today so far vs yesterday up to the same time).
+
+**Response 200 (Dubai Mall, last 24 h):**
+```json
+{
+  "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+  "fromUtc": 1797417250179,
+  "toUtc": 1797503650179,
+  "footfall": 7431
+}
+```
+
+**Notes:**
+- Two tests ~20 h apart gave 7,392 and 7,431 → the simulator makes a steady **~7,400 entries a day** (~5 a minute) at Dubai Mall. There's always data to show.
+
+### `POST /api/analytics/dwell` ✅
+
+**What it does:** gives the **average time a visit lasted**, in minutes.
+
+**Used in:** the **"Avg Dwell Time"** card (today vs yesterday).
+
+**Response 200 (Dubai Mall, last 24 h):**
+```json
+{
+  "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+  "fromUtc": 1797417367388,
+  "toUtc": 1797503767388,
+  "avgDwellMinutes": 22.18,
+  "dwellRecords": 7433
+}
+```
+
+**Notes:**
+- `avgDwellMinutes` is a decimal, rounded to 2 places → shown as **`22m 11s`** (0.18 × 60 ≈ 11 s).
+- `dwellRecords` = how many visits the average was based on. It's about the same as footfall. The UI doesn't need it.
+
+**Footfall vs dwell:** footfall = how many came in (a count). Dwell = how long they stayed (a time). A busy takeaway café has high footfall and low dwell; a quiet library has the opposite.
+
+### `POST /api/analytics/occupancy` ⏳
+
+**What it does:** **how many people were inside**, per hour ("hourly occupancy buckets", says Swagger).
+
+**Used in:**
+- the **occupancy chart** (a line over the day),
+- the **"Live Occupancy"** card (the latest value, then kept up to date by the socket's `live_occupancy` event).
+
+**Response:** Swagger only says "Occupancy buckets for the given time range", no shape. **To find out:** is it a list, what's in each bucket (time + count?), are buckets 1 hour apart?
+
+### `POST /api/analytics/demographics` ⏳
+
+**What it does:** **male and female counts**, per hour.
+
+**Used in:**
+- the **demographics chart** (two lines: male, female),
+- the **pie chart** (male vs female totals).
+
+**Response:** Swagger only says "Male/Female counts for each hour bucket", no shape. **To find out:** field names (`male`/`female`?), counts or percentages, same bucket times as occupancy?
+
+### `POST /api/analytics/entry-exit` ⏳
+
+**What it does:** the **list of visits**: each record is one person's visit with entry time, exit time and how long they stayed. **Paginated** (comes in pages).
+
+**Used in:** the **Crowd Entries** table.
+
+**Request (adds paging):**
+```json
+{
+  "siteId": "...",
+  "fromUtc": 1797...,
+  "toUtc": 1797...,
+  "pageSize": 50,
+  "pageNumber": 1
+}
+```
+
+**Response (field names from Swagger, values are placeholders):**
+```json
+{
+  "siteId": "...",
+  "totalRecords": 7431,
+  "totalPages": 149,
+  "pageNumber": 1,
+  "pageSize": 50,
+  "records": [
+    {
+      "personId": "...",
+      "personName": "...",
+      "zoneId": "...",
+      "zoneName": "...",
+      "severity": "...",
+      "entryUtc": 1797...,
+      "entryLocal": "...",
+      "exitUtc": 1797...,
+      "exitLocal": "...",
+      "dwellMinutes": 22.5
+    }
+  ]
+}
+```
+
+**Notes:**
+- `exitUtc`, `exitLocal`, `dwellMinutes` can be **`null`** = the person is **still inside**. The table should show that clearly (e.g. "Inside").
+- ⚠️ The brief asks for a **gender** column, but Swagger's record has **no gender field**. Must check the real response.
+- `pageNumber` starts at 1 (check).
+
+---
+
+## 5. Simulation
+
+The data isn't real people: a simulator moves **1,000 fake users** across the sites and zones, saves the data, and sends live Socket.IO events.
+
+### `GET /api/sim/start` ⏳
+
+**What it does:** starts the simulator. `200 { "message": "Simulation started" }`, or `409` if it's already running.
+
+### `GET /api/sim/stop` ⏳
+
+**What it does:** stops it. No more events or new data until restarted.
+
+**Notes:**
+- The footfall numbers show the simulator **is already running** (~5 entries a minute).
+- The simulator is probably **shared by every candidate**: don't stop it, and only start it if the live events turn out to be dead.
+
+---
+
+## 6. Admin
+
+### `POST /api/user/create`
+
+**What it does:** creates a user (`{ name, email }`). **Admin only**: our test accounts have `role: "user"`, so they'd get `403 You are not allowed to create user`.
+
+**Used in:** nowhere. Not part of the task.
+
+---
+
+## 7. Live updates (Socket.IO) ⏳
+
+Not in Swagger; the brief mentions two events:
+
+| Event | What it should carry | Used in |
+|---|---|---|
+| `live_occupancy` | the current number of people inside a site | "Live Occupancy" card (and the chart's last point) |
+| `alert` | a warning (e.g. a zone too crowded) | an alerts list / toast on the dashboard |
+
+**To find out:** the socket URL/path, how to send the token, the exact payloads, and whether events come for every site or only one.
+
+---
+
+## Open questions
+
+1. Occupancy and demographics: the real response shapes.
+2. Entry-exit: is there a `gender` field (the brief needs it)?
+3. What does `severity` in entry-exit mean?
+4. CORS: does the API accept requests from `localhost:5173` and the deployed site?
+5. Socket.IO: URL, token, payloads.
+6. The Figma link mentioned in the brief is missing from the PDF.
