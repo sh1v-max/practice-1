@@ -22,7 +22,7 @@ What every Kloudspot staging API endpoint does, what it returns, and where our a
 | `GET /api/sites/{id}` | One site's details | No (the list is enough) | ⏳ |
 | `POST /api/analytics/footfall` | How many people came in | "Today's Footfall" card | ✅ |
 | `POST /api/analytics/dwell` | How long people stayed, on average | "Avg Dwell Time" card | ✅ |
-| `POST /api/analytics/occupancy` | How many were inside, hour by hour | "Live Occupancy" card + occupancy chart | ⏳ |
+| `POST /api/analytics/occupancy` | How many were inside, hour by hour | "Live Occupancy" card + occupancy chart | ✅ |
 | `POST /api/analytics/demographics` | Male / female counts, hour by hour | Demographics chart + pie | ⏳ |
 | `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ⏳ |
 | `GET /api/sim/start` / `stop` | Start / stop the fake data generator | No (testing only, maybe) | ⏳ |
@@ -239,15 +239,45 @@ These five feed the whole dashboard. All are **POST** with the body `{ siteId, f
 
 **Footfall vs dwell:** footfall = how many came in (a count). Dwell = how long they stayed (a time). A busy takeaway café has high footfall and low dwell; a quiet library has the opposite.
 
-### `POST /api/analytics/occupancy` ⏳
+### `POST /api/analytics/occupancy` ✅
 
-**What it does:** **how many people were inside**, per hour ("hourly occupancy buckets", says Swagger).
+**What it does:** **how many people were inside, on average, in each hour** of the time range. Each hour is one "bucket".
 
 **Used in:**
-- the **occupancy chart** (a line over the day),
-- the **"Live Occupancy"** card (the latest value, then kept up to date by the socket's `live_occupancy` event).
+- the **occupancy chart** (one point per hour),
+- the **"Live Occupancy"** card: starts from the last bucket, then kept up to date by the socket's `live_occupancy` event.
 
-**Response:** Swagger only says "Occupancy buckets for the given time range", no shape. **To find out:** is it a list, what's in each bucket (time + count?), are buckets 1 hour apart?
+**Response 200 (Dubai Mall, last 24 h, 25 buckets, middle ones cut):**
+```json
+{
+  "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+  "fromUtc": 1797417886411,
+  "toUtc": 1797504286411,
+  "timezone": "Asia/Dubai",
+  "buckets": [
+    { "utc": 1797415200000, "local": "16/12/2026 14:00:00", "avg": 110.1 },
+    { "utc": 1797418800000, "local": "16/12/2026 15:00:00", "avg": 112.7 },
+    ...
+    { "utc": 1797498000000, "local": "17/12/2026 13:00:00", "avg": 117 },
+    { "utc": 1797501600000, "local": "17/12/2026 14:00:00", "avg": 113.9 }
+  ]
+}
+```
+
+**What each field means:**
+- `timezone`: the site's timezone, sent back for convenience.
+- `buckets`: one item per hour, oldest first.
+  - `utc`: the **start of that hour** in UTC ms (always exactly on the hour).
+  - `local`: the same time as text in the **site's** timezone, format `DD/MM/YYYY HH:mm:ss`.
+  - `avg`: the **average number of people inside** during that hour (a decimal → show rounded, e.g. `114`).
+
+**Notes:**
+- **25 buckets for 24 hours:** the first bucket starts at the hour *before* `fromUtc` (14:00 when `fromUtc` was 14:44), and the **last bucket is the current, unfinished hour**.
+- Hours are 1 hour apart, no gaps.
+- Use `utc` (a number) for the chart, not `local`: `"16/12/2026"` is day-first, and JavaScript's date parser would read it wrong.
+- Values stay between **~110 and ~120** all day (no busy/quiet hours) → the chart will look flat if the Y axis starts at 0. That's the simulator, not a bug.
+- **There's no "current occupancy" field.** For the card: start with the last bucket's `avg`, then replace it with each `live_occupancy` socket event.
+- The numbers fit together: ~5.2 people arrive per minute (7,431 a day) × 22.18 min each ≈ **115 inside at any time**, which is what `avg` shows.
 
 ### `POST /api/analytics/demographics` ⏳
 
@@ -351,7 +381,7 @@ Not in Swagger; the brief mentions two events:
 
 ## Open questions
 
-1. Occupancy and demographics: the real response shapes.
+1. Demographics: the real response shape (probably buckets like occupancy).
 2. Entry-exit: is there a `gender` field (the brief needs it)?
 3. What does `severity` in entry-exit mean?
 4. CORS: does the API accept requests from `localhost:5173` and the deployed site?
