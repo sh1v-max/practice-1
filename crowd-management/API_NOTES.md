@@ -23,7 +23,7 @@ What every Kloudspot staging API endpoint does, what it returns, and where our a
 | `POST /api/analytics/footfall` | How many people came in | "Today's Footfall" card | ✅ |
 | `POST /api/analytics/dwell` | How long people stayed, on average | "Avg Dwell Time" card | ✅ |
 | `POST /api/analytics/occupancy` | How many were inside, hour by hour | "Live Occupancy" card + occupancy chart | ✅ |
-| `POST /api/analytics/demographics` | Male / female counts, hour by hour | Demographics chart + pie | ⏳ |
+| `POST /api/analytics/demographics` | Male / female counts, hour by hour | Demographics chart + pie | ✅ |
 | `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ⏳ |
 | `GET /api/sim/start` / `stop` | Start / stop the fake data generator | No (testing only, maybe) | ⏳ |
 | `POST /api/user/create` | Create a user | No (admin only) | – |
@@ -279,15 +279,40 @@ These five feed the whole dashboard. All are **POST** with the body `{ siteId, f
 - **There's no "current occupancy" field.** For the card: start with the last bucket's `avg`, then replace it with each `live_occupancy` socket event.
 - The numbers fit together: ~5.2 people arrive per minute (7,431 a day) × 22.18 min each ≈ **115 inside at any time**, which is what `avg` shows.
 
-### `POST /api/analytics/demographics` ⏳
+### `POST /api/analytics/demographics` ✅
 
-**What it does:** **male and female counts**, per hour.
+**What it does:** the same hourly occupancy, **split into male and female**: how many men and how many women were inside, on average, in each hour.
 
 **Used in:**
-- the **demographics chart** (two lines: male, female),
-- the **pie chart** (male vs female totals).
+- the **demographics chart** (two lines over the day: male, female),
+- the **pie chart** (male vs female share).
 
-**Response:** Swagger only says "Male/Female counts for each hour bucket", no shape. **To find out:** field names (`male`/`female`?), counts or percentages, same bucket times as occupancy?
+**Response 200 (Dubai Mall, last 24 h, 25 buckets, middle ones cut):**
+```json
+{
+  "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+  "fromUtc": 1797418334840,
+  "toUtc": 1797504734840,
+  "timezone": "Asia/Dubai",
+  "buckets": [
+    { "utc": 1797415200000, "local": "16/12/2026 14:00:00", "male": 61.2, "female": 47.2 },
+    { "utc": 1797418800000, "local": "16/12/2026 15:00:00", "male": 61.7, "female": 51 },
+    ...
+    { "utc": 1797498000000, "local": "17/12/2026 13:00:00", "male": 65.6, "female": 51.5 },
+    { "utc": 1797501600000, "local": "17/12/2026 14:00:00", "male": 60.9, "female": 53.3 }
+  ]
+}
+```
+
+**What each field means:**
+- Same `timezone` and bucket times (`utc`, `local`) as occupancy.
+- `male` / `female`: the **average number of men / women inside** during that hour. Decimals, and **counts, not percentages**.
+
+**Notes:**
+- **`male + female` = occupancy's `avg`** for the same hour (e.g. 15:00 → 61.7 + 51 = 112.7, the same as occupancy's 112.7; 20:00 → 64.1 + 54 = 118.1 = 118.1). Small differences only in the first and last bucket, because the request was sent a few minutes later.
+- Only two genders, no "unknown".
+- Roughly **55% male / 45% female**, steady all day.
+- **No total in the response.** For the pie, the app adds up (or averages) the buckets itself. Since these are "people inside" numbers, the pie means "share of men vs women inside over the period", not "number of visitors".
 
 ### `POST /api/analytics/entry-exit` ⏳
 
@@ -381,9 +406,8 @@ Not in Swagger; the brief mentions two events:
 
 ## Open questions
 
-1. Demographics: the real response shape (probably buckets like occupancy).
-2. Entry-exit: is there a `gender` field (the brief needs it)?
-3. What does `severity` in entry-exit mean?
-4. CORS: does the API accept requests from `localhost:5173` and the deployed site?
-5. Socket.IO: URL, token, payloads.
-6. The Figma link mentioned in the brief is missing from the PDF.
+1. Entry-exit: is there a `gender` field (the brief needs it)?
+2. What does `severity` in entry-exit mean?
+3. CORS: does the API accept requests from `localhost:5173` and the deployed site?
+4. Socket.IO: URL, token, payloads.
+5. The Figma link mentioned in the brief is missing from the PDF.
