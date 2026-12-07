@@ -24,7 +24,7 @@ What every Kloudspot staging API endpoint does, what it returns, and where our a
 | `POST /api/analytics/dwell` | How long people stayed, on average | "Avg Dwell Time" card | ✅ |
 | `POST /api/analytics/occupancy` | How many were inside, hour by hour | "Live Occupancy" card + occupancy chart | ✅ |
 | `POST /api/analytics/demographics` | Male / female counts, hour by hour | Demographics chart + pie | ✅ |
-| `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ⏳ |
+| `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ✅ (page 1) |
 | `GET /api/sim/start` / `stop` | Start / stop the fake data generator | No (testing only, maybe) | ⏳ |
 | `POST /api/user/create` | Create a user | No (admin only) | – |
 | Socket.IO events | Live `live_occupancy` and `alert` pushes | Live updates on the dashboard | ⏳ |
@@ -314,52 +314,84 @@ These five feed the whole dashboard. All are **POST** with the body `{ siteId, f
 - Roughly **55% male / 45% female**, steady all day.
 - **No total in the response.** For the pie, the app adds up (or averages) the buckets itself. Since these are "people inside" numbers, the pie means "share of men vs women inside over the period", not "number of visitors".
 
-### `POST /api/analytics/entry-exit` ⏳
+### `POST /api/analytics/entry-exit` ✅ (page 1 tested)
 
-**What it does:** the **list of visits**: each record is one person's visit with entry time, exit time and how long they stayed. **Paginated** (comes in pages).
+**What it does:** the **list of visits**. Each record is one person's visit: who, which zone, when they came in, when they left, how long they stayed. Comes **in pages** (the server does the paging).
 
-**Used in:** the **Crowd Entries** table.
+**Used in:** the **Crowd Entries** table (with Previous / Next page buttons).
 
-**Request (adds paging):**
+**Request (the usual body + paging):**
 ```json
 {
-  "siteId": "...",
-  "fromUtc": 1797...,
-  "toUtc": 1797...,
-  "pageSize": 50,
+  "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+  "fromUtc": {{fromUtc}},
+  "toUtc": {{toUtc}},
+  "pageSize": 5,
   "pageNumber": 1
 }
 ```
 
-**Response (field names from Swagger, values are placeholders):**
+**Response 200 (Dubai Mall, last 24 h, page 1 of 5 per page, 2 of 5 records shown):**
 ```json
 {
-  "siteId": "...",
-  "totalRecords": 7431,
-  "totalPages": 149,
+  "siteId": "8bd0d580-fdac-44a4-a6e4-367253099c4e",
+  "fromUtc": 1797418437536,
+  "toUtc": 1797504837536,
+  "pageSize": 5,
   "pageNumber": 1,
-  "pageSize": 50,
+  "totalRecords": 7420,
+  "totalPages": 1484,
   "records": [
     {
-      "personId": "...",
-      "personName": "...",
-      "zoneId": "...",
-      "zoneName": "...",
-      "severity": "...",
-      "entryUtc": 1797...,
-      "entryLocal": "...",
-      "exitUtc": 1797...,
-      "exitLocal": "...",
-      "dwellMinutes": 22.5
+      "personId": "d9f5c0bf-8d70-413b-918b-d79b920dd4c7",
+      "personName": "Alyssa Quigley IV",
+      "gender": "female",
+      "zoneId": "2201d536-2b05-4e47-a971-aba2129a3bbf",
+      "zoneName": "Dubai Mall MEDIUM Zone",
+      "severity": "medium",
+      "entryUtc": 1797504835743,
+      "entryLocal": "17/12/2026 10:53:55",
+      "exitUtc": null,
+      "exitLocal": null,
+      "dwellMinutes": null
+    },
+    {
+      "personId": "c5401080-4663-4b78-a8f3-f3b512bbbf0c",
+      "personName": "Claude Will",
+      "gender": "male",
+      "zoneId": "788ab32d-bc8f-4071-9dbc-0bf44ecdb6b1",
+      "zoneName": "Dubai Mall HIGH Zone",
+      "severity": "high",
+      "entryUtc": 1797504834729,
+      "entryLocal": "17/12/2026 10:53:54",
+      "exitUtc": null,
+      "exitLocal": null,
+      "dwellMinutes": null
     }
   ]
 }
 ```
 
+**What each field means:**
+- `totalRecords`: how many visits in the whole time range (7,420 ≈ footfall, so **one record per entry**).
+- `totalPages`: `totalRecords ÷ pageSize`, rounded up (7,420 ÷ 5 = 1,484).
+- `pageNumber` / `pageSize`: echoed back. **Pages start at 1.**
+- Each record:
+  - `personId`, `personName`: the (fake) visitor.
+  - `gender`: `"male"` or `"female"`.
+  - `zoneId`, `zoneName`: which zone of the site they entered.
+  - `severity`: the zone's security level (`high` / `medium` / `low`), same as the zone's `securityLevel` in `/api/sites`.
+  - `entryUtc` / `exitUtc`: entry and exit time, UTC ms.
+  - `entryLocal` / `exitLocal`: the same as text.
+  - `dwellMinutes`: how long the visit lasted.
+
 **Notes:**
-- `exitUtc`, `exitLocal`, `dwellMinutes` can be **`null`** = the person is **still inside**. The table should show that clearly (e.g. "Inside").
-- ⚠️ The brief asks for a **gender** column, but Swagger's record has **no gender field**. Must check the real response.
-- `pageNumber` starts at 1 (check).
+- ✅ **There IS a `gender` field**, even though Swagger doesn't list it. The table's gender column is covered.
+- **Newest first** (sorted by `entryUtc`, latest at the top).
+- `exitUtc`, `exitLocal`, `dwellMinutes` are **`null`** when the person is **still inside**. On page 1 everyone is still inside (they came in seconds ago). The table should show this clearly, e.g. "Still inside" instead of an exit time.
+- ⚠️ **`entryLocal` is NOT local time, it's UTC.** `entryUtc` 1797504835743 = 10:53:55 UTC, which is **14:53:55 in Dubai**, but `entryLocal` says `10:53:55`. (Occupancy's `local` field *is* correct Dubai time.) → **The app formats `entryUtc` / `exitUtc` itself, in the site's timezone, and ignores the `*Local` text.**
+- Names and genders are random fake data (e.g. "Ron Grimes" is `female`). Not our problem; just display them.
+- Still to check: a record that **has** an exit (from an older page), to see `exitUtc` and `dwellMinutes` filled in.
 
 ---
 
@@ -406,8 +438,7 @@ Not in Swagger; the brief mentions two events:
 
 ## Open questions
 
-1. Entry-exit: is there a `gender` field (the brief needs it)?
-2. What does `severity` in entry-exit mean?
-3. CORS: does the API accept requests from `localhost:5173` and the deployed site?
-4. Socket.IO: URL, token, payloads.
-5. The Figma link mentioned in the brief is missing from the PDF.
+1. Entry-exit: what a finished visit looks like (`exitUtc`, `dwellMinutes` filled in). Is `exitLocal` also UTC?
+2. CORS: does the API accept requests from `localhost:5173` and the deployed site?
+3. Socket.IO: URL, token, payloads.
+4. The Figma link mentioned in the brief is missing from the PDF.
