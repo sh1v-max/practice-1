@@ -24,9 +24,10 @@ What every Kloudspot staging API endpoint does, what it returns, and where our a
 | `POST /api/analytics/dwell` | How long people stayed, on average | "Avg Dwell Time" card | ✅ |
 | `POST /api/analytics/occupancy` | How many were inside, hour by hour | "Live Occupancy" card + occupancy chart | ✅ |
 | `POST /api/analytics/demographics` | Male / female counts, hour by hour | Demographics chart + pie | ✅ |
-| `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ✅ (page 1) |
+| `POST /api/analytics/entry-exit` | List of visits (who, when in, when out) | Crowd Entries table | ✅ |
 | `GET /api/sim/start` / `stop` | Start / stop the fake data generator | No (testing only, maybe) | ⏳ |
 | `POST /api/user/create` | Create a user | No (admin only) | – |
+| CORS preflight (`OPTIONS`) | Browser's "may I call you?" check | Every request from the browser | ✅ |
 | Socket.IO events | Live `live_occupancy` and `alert` pushes | Live updates on the dashboard | ⏳ |
 
 **Every endpoint needs a token** (`Authorization: Bearer <token>`), except login.
@@ -314,7 +315,7 @@ These five feed the whole dashboard. All are **POST** with the body `{ siteId, f
 - Roughly **55% male / 45% female**, steady all day.
 - **No total in the response.** For the pie, the app adds up (or averages) the buckets itself. Since these are "people inside" numbers, the pie means "share of men vs women inside over the period", not "number of visitors".
 
-### `POST /api/analytics/entry-exit` ✅ (page 1 tested)
+### `POST /api/analytics/entry-exit` ✅
 
 **What it does:** the **list of visits**. Each record is one person's visit: who, which zone, when they came in, when they left, how long they stayed. Comes **in pages** (the server does the paging).
 
@@ -391,7 +392,56 @@ These five feed the whole dashboard. All are **POST** with the body `{ siteId, f
 - `exitUtc`, `exitLocal`, `dwellMinutes` are **`null`** when the person is **still inside**. On page 1 everyone is still inside (they came in seconds ago). The table should show this clearly, e.g. "Still inside" instead of an exit time.
 - ⚠️ **`entryLocal` is NOT local time, it's UTC.** `entryUtc` 1797504835743 = 10:53:55 UTC, which is **14:53:55 in Dubai**, but `entryLocal` says `10:53:55`. (Occupancy's `local` field *is* correct Dubai time.) → **The app formats `entryUtc` / `exitUtc` itself, in the site's timezone, and ignores the `*Local` text.**
 - Names and genders are random fake data (e.g. "Ron Grimes" is `female`). Not our problem; just display them.
-- Still to check: a record that **has** an exit (from an older page), to see `exitUtc` and `dwellMinutes` filled in.
+
+**A finished visit (page 200, ~3 hours back):**
+```json
+{
+  "personId": "752f3614-2c8e-42a4-994d-4b5ae36a7516",
+  "personName": "Lorena Stehr",
+  "gender": "male",
+  "zoneId": "f100dd38-90f3-4e3e-a9f5-a3e40911c99c",
+  "zoneName": "Dubai Mall LOW Zone",
+  "severity": "low",
+  "entryUtc": 1797493323716,
+  "entryLocal": "17/12/2026 07:42:03",
+  "exitUtc": 1797495148363,
+  "exitLocal": "17/12/2026 08:12:28",
+  "dwellMinutes": 30.41
+}
+```
+- `dwellMinutes` = `(exitUtc − entryUtc) ÷ 60000`, rounded to 2 decimals (here 1,824,647 ms → 30.41 min). Show it like the card: `30m 25s`.
+- **`exitLocal` is UTC too** (08:12:28 UTC = 12:12:28 in Dubai). Same rule: format the `*Utc` numbers ourselves.
+- Visits on that page lasted 6 to 30 minutes, which fits the ~22 min average.
+- **The list moves while you read it.** Between two requests 2 minutes apart, `totalRecords` went 7,420 → 7,425, so every page shifts down by the new entries. To keep paging stable, the table fixes `toUtc` when it loads (and only refreshes on purpose), so page 2 doesn't repeat rows from page 1.
+
+---
+
+## CORS (can the browser call the API?) ✅
+
+**What it is:** Postman doesn't care about CORS, but browsers do. Our app runs on a different address (`localhost:5173`, later the Vercel domain) than the API, so before each POST with an `Authorization` header the browser first sends an **`OPTIONS` "preflight"** asking "may this site call you with these headers?". If the server says no, the browser blocks the call, even though Postman worked.
+
+**How it was tested:** Postman, method **OPTIONS**, URL `https://hiring-dev.internal.kloudspot.com/api/analytics/footfall`, **No Auth**, no body, and these headers (Headers → Bulk Edit):
+```
+Origin:http://localhost:5173
+Access-Control-Request-Method:POST
+Access-Control-Request-Headers:authorization, content-type
+```
+
+**Response: `204 No Content`** (no body, only headers):
+```
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE
+Access-Control-Allow-Headers: authorization, content-type
+Vary: Access-Control-Request-Headers
+```
+
+**What it means:**
+- `Allow-Origin: *` → **any website** may call the API, so `localhost:5173` **and** the deployed Vercel site both work.
+- `Allow-Methods` includes `POST` → the analytics calls are allowed.
+- `Allow-Headers: authorization, content-type` → our token header and JSON body are allowed. (The server copies back whatever headers were asked for, hence `Vary`.)
+- → **No Vite proxy or Vercel rewrite needed.** The app calls the API directly.
+
+**One rule this creates:** with `Allow-Origin: *` the browser refuses requests that send cookies. We send the token in the `Authorization` header (not a cookie), so that's fine. **Never add `credentials: 'include'` to `fetch`.**
 
 ---
 
@@ -438,7 +488,5 @@ Not in Swagger; the brief mentions two events:
 
 ## Open questions
 
-1. Entry-exit: what a finished visit looks like (`exitUtc`, `dwellMinutes` filled in). Is `exitLocal` also UTC?
-2. CORS: does the API accept requests from `localhost:5173` and the deployed site?
-3. Socket.IO: URL, token, payloads.
-4. The Figma link mentioned in the brief is missing from the PDF.
+1. Socket.IO: URL, token, payloads.
+2. The Figma link mentioned in the brief is missing from the PDF.
