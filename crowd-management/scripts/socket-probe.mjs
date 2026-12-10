@@ -2,11 +2,12 @@
 // event it sends for 30 seconds, then disconnect and show a summary.
 //
 // Run from the crowd-management folder:
-//   node scripts/socket-probe.mjs
+//   npm run probe:socket
+// which runs: node --env-file=.env scripts/socket-probe.mjs
 //
-// With a token (only if the server refuses us without one), in PowerShell:
-//   $env:TOKEN = "<paste token>"; node scripts/socket-probe.mjs
-// The token is read from the environment and NEVER printed.
+// The server needs a login token. Paste it after TOKEN= in the .env file.
+// --env-file=.env makes Node read that file into process.env before the
+// script starts. The token is NEVER printed.
 
 import { io } from 'socket.io-client'
 

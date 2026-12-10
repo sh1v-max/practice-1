@@ -28,7 +28,7 @@ What every Kloudspot staging API endpoint does, what it returns, and where our a
 | `GET /api/sim/start` / `stop` | Start / stop the fake data generator | No (testing only, maybe) | ⏳ |
 | `POST /api/user/create` | Create a user | No (admin only) | – |
 | CORS preflight (`OPTIONS`) | Browser's "may I call you?" check | Every request from the browser | ✅ |
-| Socket.IO events | Live `live_occupancy` and `alert` pushes | Live updates on the dashboard | ⏳ |
+| Socket.IO events | Live `live_occupancy`, `alert` and `sim:event` pushes | Live updates on the dashboard | ✅ |
 
 **Every endpoint needs a token** (`Authorization: Bearer <token>`), except login.
 
@@ -473,20 +473,79 @@ The data isn't real people: a simulator moves **1,000 fake users** across the si
 
 ---
 
-## 7. Live updates (Socket.IO) ⏳
+## 7. Live updates (Socket.IO) ✅
 
-Not in Swagger; the brief mentions two events:
+Tested with `scripts/socket-probe.mjs` (`npm run probe:socket`), using the same `socket.io-client` library the app will use. Postman's VS Code extension has no Socket.IO request type, which is why it's a script.
 
-| Event | What it should carry | Used in |
-|---|---|---|
-| `live_occupancy` | the current number of people inside a site | "Live Occupancy" card (and the chart's last point) |
-| `alert` | a warning (e.g. a zone too crowded) | an alerts list / toast on the dashboard |
+**What it does:** instead of the app asking "anything new?" every few seconds (polling), the server **pushes** an event the moment something happens. One connection stays open the whole time.
 
-**To find out:** the socket URL/path, how to send the token, the exact payloads, and whether events come for every site or only one.
+**Used in:** the "Live Occupancy" card and an alerts feed on the dashboard (Phase 8).
+
+**How to connect:**
+
+```js
+import { io } from 'socket.io-client'
+
+const socket = io('https://hiring-dev.internal.kloudspot.com', {
+  transports: ['websocket'],
+  auth: { token },          // the login token, WITHOUT "Bearer "
+})
+```
+
+- **URL:** the same host as the API. The default path `/socket.io` works, no special port.
+- **The token is required.** Without it: `connect_error: Authentication error`.
+- **Where the token goes** (6 ways tried):
+
+| How the token was sent | Result |
+|---|---|
+| `auth: { token }` (just the token) | ✅ connects |
+| `Authorization: Bearer <token>` header | ✅ connects, but a browser can't set headers on a WebSocket, so not usable in the app |
+| `auth: { token: 'Bearer <token>' }` | ❌ Authentication error |
+| `auth: { Authorization: ... }` | ❌ |
+| `query: { token }` (in the URL) | ❌ (good: a token in a URL ends up in logs) |
+
+**Events received** (about 1 per second while the simulator runs):
+
+`live_occupancy`: the current count, sent after each entry/exit.
+
+```ts
+{
+  ts: number              // when it happened, epoch ms
+  siteId: string
+  siteOccupancy: number   // people inside the whole site right now
+  zoneId: string
+  zoneOccupancy: number   // people inside that one zone right now
+  genderCount: { male: number; female: number }
+}
+```
+
+`alert`: one person entered or left a zone.
+
+```ts
+{
+  ts: number
+  eventId: string
+  direction: 'entry' | 'exit' | 'zone-exit'
+  personId?: string       // sometimes missing
+  personName: string
+  severity: string        // the zone's security level
+  zoneId: string
+  zoneName: string
+  siteId: string
+  siteName: string
+}
+```
+
+`sim:event`: the same fields as `alert`, plus a `type`. It's the simulator's raw event; the app doesn't need it (`alert` already has everything).
+
+**Notes:**
+- **Events come for all 5 sites on one connection.** The app has to keep only the ones whose `siteId` is the selected site.
+- `siteOccupancy` is the number for the "Live Occupancy" card; the REST occupancy call gives the starting value, the socket keeps it updated.
+- If the connection drops, events sent while it was down are lost. On reconnect the app should refetch the REST numbers (Phase 8.4).
+- **On 2026-12-19 the whole staging server answered `502 Bad Gateway`** (API and socket: the probe showed `websocket error`). It's a shared test server and can go down: the app needs a clear "can't reach the server" state.
 
 ---
 
 ## Open questions
 
-1. Socket.IO: URL, token, payloads.
-2. The Figma link mentioned in the brief is missing from the PDF.
+1. The Figma link mentioned in the brief is missing from the PDF.
