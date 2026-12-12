@@ -1,0 +1,208 @@
+.login {
+  display: grid;
+  grid-template-columns: minmax(320px, 5fr) 7fr;
+  min-height: 100vh;
+}
+
+/* ---------- Left: brand panel ---------- */
+
+.login__brand {
+  display: flex;
+  align-items: center;
+  padding: 48px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 20% 15%, rgb(255 255 255 / 0.12), transparent 40%),
+    linear-gradient(160deg, #1f3fb8 0%, #14286f 100%);
+}
+
+.login__brand-inner {
+  max-width: 380px;
+}
+
+.login__logo {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.14);
+  margin-bottom: 28px;
+}
+
+.login__brand-title {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-bottom: 12px;
+}
+
+.login__brand-text {
+  color: rgb(255 255 255 / 0.8);
+  margin-bottom: 32px;
+}
+
+.login__features {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.login__features li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: rgb(255 255 255 / 0.92);
+}
+
+/* ---------- Right: the form ---------- */
+
+.login__panel {
+  display: grid;
+  place-items: center;
+  padding: 48px 24px;
+}
+
+.login__card {
+  width: 100%;
+  max-width: 400px;
+}
+
+/* The small logo only shows when the brand panel is hidden (narrow windows). */
+.login__logo--small {
+  display: none;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: var(--color-primary);
+  margin-bottom: 20px;
+}
+
+.login__title {
+  font-size: 1.6rem;
+  line-height: 1.25;
+  margin-bottom: 8px;
+}
+
+.login__subtitle {
+  color: var(--color-text-muted);
+  margin-bottom: 28px;
+}
+
+.login__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  background: #fff7e8;
+  color: #7a4b00;
+  font-size: 0.9rem;
+}
+
+.login__form {
+  display: grid;
+  gap: 18px;
+}
+
+.login__error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.5em; /* reserve the line, so the button doesn't jump when an error appears */
+  color: var(--color-danger);
+  font-size: 0.9rem;
+  margin-top: -6px;
+}
+
+.login__error:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.login__submit {
+  width: 100%;
+  height: 44px;
+}
+
+/* ---------- Fields (shared shape, kept here: only the login page has a form) ---------- */
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field__label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field__input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field__input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(47 91 234 / 0.18);
+}
+
+.field__input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.field__input:disabled {
+  background: var(--color-bg);
+}
+
+.field__password {
+  position: relative;
+}
+
+.field__password .field__input {
+  padding-right: 48px;
+}
+
+.field__toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.field__toggle:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+@media (max-width: 860px) {
+  .login {
+    grid-template-columns: 1fr;
+  }
+
+  .login__brand {
+    display: none;
+  }
+
+  .login__logo--small {
+    display: grid;
+  }
+}
