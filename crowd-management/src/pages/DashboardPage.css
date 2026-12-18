@@ -1,0 +1,410 @@
+.dashboard {
+  display: grid;
+  gap: 20px;
+}
+
+.dashboard__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dashboard__site {
+  font-size: 1.35rem;
+}
+
+.dashboard__meta {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.dashboard__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dashboard__updated {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Stat cards ---------- */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
+}
+
+.stat-card {
+  display: grid;
+  gap: 14px;
+  min-height: 150px;
+}
+
+.stat-card__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stat-card__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.stat-card__title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.stat-card__body {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.stat-card__value {
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.stat-card__compare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.stat-card__footnote {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+/* ▲ / ▼ badge */
+.change {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.change--up {
+  background: #e6f6ec;
+  color: #0f6b33;
+}
+
+.change--down {
+  background: #fdecec;
+  color: #a32626;
+}
+
+.change--flat,
+.change--none {
+  background: #eef0f4;
+  color: var(--color-text-muted);
+}
+
+/* The ⓘ button with a tooltip that shows on hover AND keyboard focus. */
+.info {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-style: italic;
+  font-family: Georgia, serif;
+  cursor: help;
+}
+
+.info::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: -6px;
+  top: calc(100% + 8px);
+  width: 230px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #1d2433;
+  color: #fff;
+  font: 400 0.8rem/1.4 system-ui, sans-serif;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.info:hover::after,
+.info:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ---------- Charts ---------- */
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 20px;
+}
+
+.chart-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.chart-card__title {
+  font-size: 1rem;
+}
+
+.chart-card__subtitle {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.chart-card__body {
+  display: grid; /* so a loading / error / empty state fills the chart's space */
+  align-items: center;
+  min-width: 0;
+}
+
+.chart-frame {
+  width: 100%;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend__line {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.legend__line--dashed {
+  background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px);
+}
+
+.chart-tooltip {
+  min-width: 170px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px rgb(16 24 40 / 0.12);
+  font-size: 0.85rem;
+}
+
+.chart-tooltip__title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.chart-tooltip__note {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.chart-tooltip ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.chart-tooltip li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-tooltip__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.chart-tooltip__name {
+  color: var(--color-text-muted);
+}
+
+.chart-tooltip__value {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Show as table" under each chart */
+.data-table {
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+
+.data-table summary {
+  width: fit-content;
+  color: var(--color-primary);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.data-table__scroll {
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.data-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th,
+.data-table td {
+  padding: 6px 12px;
+  text-align: right;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.data-table th[scope='row'],
+.data-table thead th:first-child {
+  text-align: left;
+}
+
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--color-bg);
+  font-weight: 600;
+}
+
+/* ---------- Pie ---------- */
+
+.pie {
+  display: grid;
+  gap: 16px;
+}
+
+.pie__chart {
+  position: relative;
+}
+
+.pie__center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.pie__center-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.pie__center-label {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.pie__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.pie__legend li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.pie__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.pie__name {
+  font-weight: 600;
+}
+
+.pie__pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pie__count {
+  grid-column: 2 / -1;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.spin {
+  display: inline-grid;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Narrow windows: the two demographics cards stack. */
+@media (max-width: 1100px) {
+  .chart-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pie {
+    grid-template-columns: minmax(200px, 280px) 1fr;
+    align-items: center;
+  }
+}
